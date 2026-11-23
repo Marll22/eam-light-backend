@@ -18,6 +18,8 @@ public class GraphNode {
 	private String name;
 	@GridField(name="stc_childtype")
 	private String type;
+
+	private String hasChildren;
 	
 	private GraphNode parent;
 	
@@ -78,6 +80,14 @@ public class GraphNode {
 	
 	public void setType(String type) {
 		this.type = type;
+	}
+
+	public String getHasChildren() {
+		return hasChildren;
+	}
+
+	public void setHasChildren(String hasChildren) {
+		this.hasChildren = hasChildren;
 	}
 	
 	public List<EquipmentChildren> getParents() {

@@ -24,90 +24,49 @@ import javax.persistence.Transient;
             resultClass = EquipmentTreeNode.class),
     @NamedNativeQuery(name = EquipmentTreeNode.GET_TREE,
             query = "SELECT * FROM ( " +
-            "    WITH tree AS ( " +
-            "        SELECT " +
-            "            STC_childtype, " +
-            "            stc_childrtype, " +
-            "            stc_child, " +
-            "            obj_desc AS child_desc, " +
-            "            stc_parenttype, " +
-            "            stc_parentrtype, " +
-            "            stc_parent, " +
-            "            stc_sequence, " +
-            "            NVL(stc_lastsaved, stc_updated) stc_upd, " +
-            "            stc_child_org, " +
-            "            stc_parent_org " +
-            "        FROM r5structures " +
-            "             INNER JOIN r5objects " +
-            "                ON obj_code = stc_child " +
-            "                AND obj_notused = '-' " +
-            "        WHERE STC_CHILDTYPE NOT IN ('PB', 'PM') " +
-            "        UNION ALL " +
-            "        SELECT " +
-            "            placeholder02 AS stc_childtype, " +
-            "            placeholder02 AS stc_childrtype, " +
-            "            part || ' - ' || lot AS stc_child, " +
-            "            description AS child_desc, " +
-            "            obj_obtype AS stc_parenttype, " +
-            "            obj_obrtype AS stc_parentrtype, " +
-            "            main_equipment AS stc_parent, " +
-            "            NULL AS stc_sequence, " +
-            "            last_issue_date AS stc_upd, " +
-            "            placeholder03 AS stc_child_org, " +
-            "            obj_org AS stc_parent_org " +
-            "        FROM CERN_VW_EQP_PARTS " +
-            "             INNER JOIN r5objects ON obj_code = main_equipment " +
-            "        WHERE placeholder01 = '+' " +
-            "        UNION ALL " +
-            "        SELECT " +
-            "            'LOT' AS stc_childtype, " +
-            "            'LOT' AS stc_childrtype, " +
-            "            evt_udfchar28 || ' - ' || evt_udfchar29 AS stc_child, " +
-            "            CASE WHEN trim(BOTH FROM upper(chp.PAR_DESC)) = trim(BOTH FROM upper(lot_desc)) THEN chp.PAR_DESC " +
-            "                 ELSE chp.PAR_DESC|| ', ' ||l.lot_desc " +
-            "            END AS child_desc, " +
-            "            'LOT' AS stc_parenttype, " +
-            "            'LOT' AS stc_parentrtype, " +
-            "            evt_udfchar12 || ' - ' ||evt_udfchar16 AS stc_parent, " +
-            "            NULL AS stc_sequence, " +
-            "            NVL(evt_created, evt_date) AS stc_upd, " +
-            "            chp.par_org AS stc_child_org, " +
-            "            pp.par_org AS stc_parent_org " +
-            "        FROM r5events e " +
-            "             INNER JOIN r5lots l ON lot_code = evt_udfchar29 " +
-            "             INNER JOIN r5parts chp ON chp.par_code = e.evt_udfchar28 " +
-            "             INNER JOIN r5parts pp ON pp.par_code = e.evt_udfchar12 " +
-            "        WHERE e.evt_org = '*' " +
-            "          AND evt_class ='BATCH' " +
-            "          AND chp.par_udfchkbox02 = '+' " +
-            "    ) " +
-            "    SELECT " +
-            "        obj_code AS ID, " +
-            "        NULL AS PARENT, " +
-            "        obj_desc AS NAME, " +
-            "        obj_obrtype AS TYPE, " +
-            "        0 AS TREELEVEL, " +
-            "        0 AS SEQUENCE, " +
-            "        NULL AS STC_PARENTRTYPE " +
-            "    FROM r5objects " +
-            "    WHERE obj_code = :equipment " +
+            "    SELECT obj_code AS ID, NULL AS PARENT, obj_desc AS NAME, obj_obrtype AS TYPE, " +
+            "           0 AS TREELEVEL, 0 AS SEQUENCE, NULL AS STC_PARENTRTYPE, '-' AS HAS_CHILDREN " +
+            "    FROM r5objects WHERE obj_code = :equipment " +
             "    UNION ALL " +
-            "    SELECT " +
-            "        stc_child AS ID, " +
-            "        stc_parent AS PARENT, " +
-            "        child_desc AS NAME, " +
-            "        CASE WHEN stc_childtype = 'R' THEN 'R' ELSE stc_childrtype END AS TYPE, " +
-            "        MIN(LEVEL) AS TREELEVEL, " +
-            "        MIN(stc_sequence) AS SEQUENCE, " +
-            "        stc_parentrtype " +
-            "    FROM tree " +
-            "    WHERE stc_childtype IN ('P', 'A', 'S', 'L', 'LOT', 'PART', 'R') " +
-            "    START WITH tree.stc_parent = :equipment " +
-            "    CONNECT BY NOCYCLE PRIOR tree.stc_child = tree.stc_parent " +
-            "    GROUP BY stc_child, stc_parent, child_desc, stc_childtype, stc_childrtype, stc_parentrtype " +
-            "    ORDER BY treelevel, sequence, ID " +
-            ") " +
-            "WHERE ROWNUM < 20000", // LIMIT FOR MEMORY
+            "    SELECT id AS ID, parent AS PARENT, name AS NAME, type AS TYPE, " +
+            "           1 AS TREELEVEL, MIN(sequence) AS SEQUENCE, stc_parentrtype AS STC_PARENTRTYPE, " +
+            "           CASE WHEN EXISTS (SELECT 1 FROM r5structures c WHERE c.stc_parent = id AND c.stc_childtype IN ('P', 'A', 'S', 'L', 'LOT', 'PART', 'R')) " +
+            "                  OR EXISTS (SELECT 1 FROM CERN_VW_EQP_PARTS p WHERE p.main_equipment = id AND p.placeholder01 = '+') " +
+            "                THEN '+' ELSE '-' END AS HAS_CHILDREN " +
+            "    FROM ( " +
+            "        SELECT s.stc_child AS id, s.stc_parent AS parent, o.obj_desc AS name, " +
+            "               CASE WHEN s.stc_childtype = 'R' THEN 'R' ELSE s.stc_childrtype END AS type, " +
+            "               s.stc_sequence AS sequence, s.stc_parentrtype " +
+            "        FROM r5structures s " +
+            "             INNER JOIN r5objects o ON o.obj_code = s.stc_child AND o.obj_notused = '-' " +
+            "        WHERE s.stc_parent = :equipment " +
+            "          AND s.stc_childtype IN ('P', 'A', 'S', 'L', 'LOT', 'PART', 'R') " +
+            "    ) " +
+            "    GROUP BY id, parent, name, type, stc_parentrtype " +
+            "    UNION ALL " +
+            "    SELECT p.part || ' - ' || p.lot AS ID, p.main_equipment AS PARENT, p.description AS NAME, p.placeholder02 AS TYPE, " +
+            "           1 AS TREELEVEL, NULL AS SEQUENCE, NULL AS STC_PARENTRTYPE, '-' AS HAS_CHILDREN " +
+            "    FROM CERN_VW_EQP_PARTS p " +
+            "    WHERE p.placeholder01 = '+' AND p.main_equipment = :equipment " +
+            "    GROUP BY p.part || ' - ' || p.lot, p.main_equipment, p.description, p.placeholder02 " +
+            "    UNION ALL " +
+            "    SELECT e.evt_udfchar28 || ' - ' || e.evt_udfchar29 AS ID, " +
+            "           e.evt_udfchar12 || ' - ' || e.evt_udfchar16 AS PARENT, " +
+            "           CASE WHEN trim(BOTH FROM upper(chp.PAR_DESC)) = trim(BOTH FROM upper(l.lot_desc)) THEN chp.PAR_DESC " +
+            "                ELSE chp.PAR_DESC || ', ' || l.lot_desc END AS NAME, " +
+            "           'LOT' AS TYPE, 2 AS TREELEVEL, NULL AS SEQUENCE, NULL AS STC_PARENTRTYPE, '-' AS HAS_CHILDREN " +
+            "    FROM r5events e " +
+            "         INNER JOIN r5lots l ON l.lot_code = e.evt_udfchar29 " +
+            "         INNER JOIN r5parts chp ON chp.par_code = e.evt_udfchar28 " +
+            "         INNER JOIN r5parts pp ON pp.par_code = e.evt_udfchar12 " +
+            "         INNER JOIN CERN_VW_EQP_PARTS p ON p.part || ' - ' || p.lot = e.evt_udfchar12 || ' - ' || e.evt_udfchar16 AND p.placeholder01 = '+' " +
+            "    WHERE e.evt_org = '*' AND e.evt_class = 'BATCH' AND chp.par_udfchkbox02 = '+' " +
+            "      AND p.main_equipment = :equipment " +
+            "    GROUP BY e.evt_udfchar28 || ' - ' || e.evt_udfchar29, e.evt_udfchar12 || ' - ' || e.evt_udfchar16, " +
+            "             CASE WHEN trim(BOTH FROM upper(chp.PAR_DESC)) = trim(BOTH FROM upper(l.lot_desc)) THEN chp.PAR_DESC " +
+            "                  ELSE chp.PAR_DESC || ', ' || l.lot_desc END " +
+            "    ORDER BY TREELEVEL, SEQUENCE, ID " +
+            ") WHERE ROWNUM < 20000",
             resultClass = EquipmentTreeNode.class),
 })
 public class EquipmentTreeNode implements Serializable {
@@ -128,6 +87,9 @@ public class EquipmentTreeNode implements Serializable {
 
     @Column(name = "TYPE")
     private String type;
+
+    @Column(name = "HAS_CHILDREN")
+    private String hasChildren;
 
     @Transient
     private List<EquipmentChildren> parents;
@@ -180,6 +142,14 @@ public class EquipmentTreeNode implements Serializable {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getHasChildren() {
+        return hasChildren;
+    }
+
+    public void setHasChildren(String hasChildren) {
+        this.hasChildren = hasChildren;
     }
 
     public Integer getNodeparentid() {

@@ -69,16 +69,21 @@ public class EquipmentEJB {
 			return new LinkedList<>();
 		}
 
-		// Fetch tree as list
+		// Fetch one level: the equipment, its direct children, and the parts and lots on it
 		List<EquipmentTreeNode> result = inforClient.getTools().getEntityManager()
 				.createNamedQuery(EquipmentTreeNode.GET_TREE, EquipmentTreeNode.class)
 				.setParameter("equipment", equipment)
 				.getResultList()
 				;
 
+		if (result.isEmpty()) {
+			return new LinkedList<>();
+		}
+
 		// Remove root node since its parent is not included
 		EquipmentTreeNode rootTreeNode = result.remove(0);
 		GraphNode rootNode = new GraphNode(rootTreeNode.getId(), rootTreeNode.getName(), rootTreeNode.getType());
+		rootNode.setHasChildren(rootTreeNode.getHasChildren());
 
 		// Keep cache of nodes so that, when adding a child, it adds throughout the tree (same equipment might have
 		// more than one parent
@@ -91,6 +96,9 @@ public class EquipmentEJB {
 					node.getId(),
 					k -> new GraphNode(node.getId(), node.getName(), node.getType())
 			);
+			if ("+".equals(node.getHasChildren())) {
+				graphNode.setHasChildren("+");
+			}
 
 			//Nodes may have parents that are not yet on the tree. Those are ignored.
 			graphNodeMap.computeIfPresent(
